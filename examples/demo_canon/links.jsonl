@@ -1,0 +1,3 @@
+{"source_entity": "edge-gateway", "relationship": "routes_to", "target_entity": "orbital-cache", "note": "Local loopback HTTP/2 upstream"}
+{"source_entity": "orbital-cache", "relationship": "persists_with", "target_entity": "sqlite-wal", "note": "Zero-daemon L2 persistence"}
+{"source_entity": "orbital-cache", "relationship": "runs_on", "target_entity": "workstation-linux", "note": "Primary dev and benchmark host"}

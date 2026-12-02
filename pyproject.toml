@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "conversation-rag"
+version = "1.1.0"
+description = "Zero-VRAM, single-SQLite dual-tier memory engine for coding agents: Living Entity Graph (gbrain) + Hybrid BM25/ONNX RAG + stdio MCP + write-time secret guard + JSONL canon + optional local graph UI"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "batteryphil"},
+]
+keywords = ["mcp", "rag", "agent-memory", "sqlite", "onnx", "knowledge-graph", "bm25", "hybrid-search"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "numpy>=1.24",
+    "onnxruntime>=1.16",
+    "tokenizers>=0.15",
+]
+
+[project.optional-dependencies]
+onnx-export = [
+    "torch>=2.1",
+    "transformers>=4.38",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/batteryphil/conversation-rag"
+Repository = "https://github.com/batteryphil/conversation-rag"
+Issues = "https://github.com/batteryphil/conversation-rag/issues"
+
+[project.scripts]
+conv-rag = "conv_rag.cli:main"
+conv-rag-mcp = "conv_rag.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["conv_rag*"]
+
+[tool.pytest.ini_options]
+addopts = "-p no:hydra"
+testpaths = ["tests"]

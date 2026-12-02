@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "conversation-rag": {
+      "command": "/path/to/your/venv/bin/python",
+      "args": [
+        "-m",
+        "conv_rag.mcp_server"
+      ],
+      "env": {
+        "HIP_VISIBLE_DEVICES": "",
+        "CUDA_VISIBLE_DEVICES": "",
+        "TOKENIZERS_PARALLELISM": "false",
+        "CONV_RAG_ONNX_THREADS": "8"
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{"entity": "edge-gateway", "display_name": "Edge Gateway", "entity_type": "service", "summary": "Stateless HTTP/3 ingress proxy terminating TLS and routing traffic to Orbital Cache.", "status": "active"}
+{"entity": "orbital-cache", "display_name": "Orbital Cache", "entity_type": "project", "summary": "Low-latency local-first KV cache written in Rust with SQLite WAL persistence.", "status": "active"}
+{"entity": "sqlite-wal", "display_name": "SQLite WAL Engine", "entity_type": "architecture", "summary": "Single-file write-ahead-log storage backend enabling concurrent readers and zero external daemons.", "status": "active"}
+{"entity": "workstation-linux", "display_name": "Linux Dev Workstation", "entity_type": "hardware", "summary": "Local development machine running unit tests and benchmarks on CPU without container overhead.", "status": "active"}

@@ -1,0 +1,20 @@
+{
+  "conversation-rag-gbrain-recall": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 hooks/pre_invocation_gbrain.py",
+        "timeout": 3
+      }
+    ]
+  },
+  "conversation-rag-auto-sync": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 hooks/stop_sync.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

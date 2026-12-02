@@ -1,0 +1,11 @@
+{
+  "name": "conversation-rag",
+  "displayName": "gbrain + Cross-Conversation Hybrid RAG",
+  "version": "1.1.0",
+  "description": "Zero-VRAM single-SQLite dual-tier memory engine: Above-the-Line living entity cards/facts/links (gbrain) with write-time secret scanning + Below-the-Line CPU ONNX MiniLM + FTS5 BM25 hybrid RAG.",
+  "suggestedPrompts": [
+    "Pack living memory and past session context for this project using gbrain_context_pack",
+    "List all living gbrain entities and show the neighborhood graph for our main service",
+    "Search all past conversations for how we solved the SQLite locking issue"
+  ]
+}
