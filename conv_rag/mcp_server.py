@@ -725,6 +725,155 @@ TOOL_HANDLERS: Dict[str, Callable[[Dict[str, Any]], str]] = {
 }
 
 
+OFFLOAD_TOOLS: List[Dict[str, Any]] = [
+    {
+        "name": "local_distill_files",
+        "description": (
+            "Distill 1..N local source files via your configured OpenAI-compatible local LLM "
+            "(CONV_RAG_LLM_URL) using AST + smart-window slicing before pulling large files into cloud context."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "files": {"type": "array", "items": {"type": "string"}, "description": "Absolute or workspace paths."},
+                "question": {"type": "string", "description": "Targeted question to answer from the files."},
+                "start_line": {"type": "integer"},
+                "end_line": {"type": "integer"},
+                "full_file": {"type": "boolean", "default": False},
+                "max_chars_per_file": {"type": "integer", "default": 16500},
+                "max_output_tokens": {"type": "integer", "default": 1024},
+            },
+            "required": ["files", "question"],
+        },
+    },
+    {
+        "name": "local_codebase_qa",
+        "description": (
+            "Scan up to N source files in a directory locally (skipping vendor/node_modules/minified bundles) "
+            "and return an architecture/symbol brief with exact file:line pointers."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "directory": {"type": "string"},
+                "question": {"type": "string"},
+                "glob": {"type": "string", "default": "*"},
+                "max_files": {"type": "integer", "default": 16},
+                "query_terms": {"type": "array", "items": {"type": "string"}},
+                "max_output_tokens": {"type": "integer", "default": 1024},
+            },
+            "required": ["directory", "question"],
+        },
+    },
+    {
+        "name": "local_draft_code",
+        "description": (
+            "Draft unit tests, boilerplate, or refactors locally. Pass write_to_path to write directly to disk "
+            "inside CONV_RAG_DRAFT_ROOTS (or cwd) with automatic secret scanning, zero-VRAM syntax checking, "
+            "and a compact symbol-outline receipt."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "instruction": {"type": "string"},
+                "target_file": {"type": "string"},
+                "context_files": {"type": "array", "items": {"type": "string"}},
+                "write_to_path": {"type": "string"},
+                "overwrite": {"type": "boolean", "default": False},
+                "max_output_tokens": {"type": "integer", "default": 3072},
+            },
+            "required": ["instruction"],
+        },
+    },
+    {
+        "name": "local_triage_log",
+        "description": "Condense noisy build, compiler, or test logs into root cause + line citations locally.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "log_text": {"type": "string"},
+                "log_path": {"type": "string"},
+                "focus": {"type": "string", "default": ""},
+                "max_output_tokens": {"type": "integer", "default": 768},
+            },
+        },
+    },
+]
+
+
+def _local_offload_enabled() -> bool:
+    return os.environ.get("CONV_RAG_ENABLE_LOCAL_OFFLOAD", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _handle_local_distill_files(args: Dict[str, Any]) -> str:
+    from conv_rag.local_offload import distill_files
+
+    res = distill_files(
+        RagConfig(),
+        args.get("files") or [],
+        str(args.get("question") or ""),
+        max_chars_per_file=int(args.get("max_chars_per_file", 16500)),
+        start_line=args.get("start_line"),
+        end_line=args.get("end_line"),
+        full_file=bool(args.get("full_file", False)),
+        max_output_tokens=int(args.get("max_output_tokens", 1024)),
+    )
+    return f"{res['answer']}\n\n[local_distill_files | {res['files_read']} file(s) | {res['wall_sec']}s]"
+
+
+def _handle_local_codebase_qa(args: Dict[str, Any]) -> str:
+    from conv_rag.local_offload import codebase_qa
+
+    res = codebase_qa(
+        RagConfig(),
+        str(args.get("directory") or "."),
+        str(args.get("question") or ""),
+        glob=str(args.get("glob") or "*"),
+        max_files=int(args.get("max_files", 16)),
+        query_terms=args.get("query_terms"),
+        max_output_tokens=int(args.get("max_output_tokens", 1024)),
+    )
+    return f"{res['answer']}\n\n[local_codebase_qa | {res['files_read']} file(s) | {res['wall_sec']}s]"
+
+
+def _handle_local_draft_code(args: Dict[str, Any]) -> str:
+    from conv_rag.local_offload import draft_code
+
+    res = draft_code(
+        RagConfig(),
+        str(args.get("instruction") or ""),
+        target_file=args.get("target_file"),
+        context_files=args.get("context_files"),
+        write_to_path=args.get("write_to_path"),
+        overwrite=bool(args.get("overwrite", False)),
+        max_output_tokens=int(args.get("max_output_tokens", 3072)),
+    )
+    if res.get("written_path"):
+        return f"{res['receipt_text']}\n\n[local_draft_code | direct_write | {res['wall_sec']}s]"
+    return str(res.get("code") or "")
+
+
+def _handle_local_triage_log(args: Dict[str, Any]) -> str:
+    from conv_rag.local_offload import triage_log
+
+    res = triage_log(
+        RagConfig(),
+        log_text=str(args.get("log_text") or ""),
+        log_path=args.get("log_path"),
+        focus=str(args.get("focus") or ""),
+        max_output_tokens=int(args.get("max_output_tokens", 768)),
+    )
+    return f"{res['summary']}\n\n[local_triage_log | {res['total_lines']} lines | {res['wall_sec']}s]"
+
+
+OFFLOAD_TOOL_HANDLERS: Dict[str, Callable[[Dict[str, Any]], str]] = {
+    "local_distill_files": _handle_local_distill_files,
+    "local_codebase_qa": _handle_local_codebase_qa,
+    "local_draft_code": _handle_local_draft_code,
+    "local_triage_log": _handle_local_triage_log,
+}
+
+
 # =============================================================================
 # STDIO JSON-RPC 2.0 MCP LOOP
 # =============================================================================
@@ -760,12 +909,15 @@ def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+        active_tools = list(TOOLS) + (list(OFFLOAD_TOOLS) if _local_offload_enabled() else [])
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": active_tools}}
 
     if method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") or {}
         handler = TOOL_HANDLERS.get(name)
+        if handler is None and _local_offload_enabled():
+            handler = OFFLOAD_TOOL_HANDLERS.get(name)
         if handler is None:
             return {
                 "jsonrpc": "2.0",
@@ -800,6 +952,8 @@ def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def main() -> None:
+    if "--with-local-offload" in sys.argv[1:]:
+        os.environ["CONV_RAG_ENABLE_LOCAL_OFFLOAD"] = "1"
     for line in sys.stdin:
         line = line.strip()
         if not line:

@@ -1,7 +1,7 @@
 {
   "name": "conversation-rag",
   "displayName": "gbrain + Cross-Conversation Hybrid RAG",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Zero-VRAM single-SQLite dual-tier memory engine: Above-the-Line living entity cards/facts/links (gbrain) with write-time secret scanning + Below-the-Line CPU ONNX MiniLM + FTS5 BM25 hybrid RAG.",
   "suggestedPrompts": [
     "Pack living memory and past session context for this project using gbrain_context_pack",

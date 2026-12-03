@@ -343,6 +343,156 @@ def _cmd_ui(args: argparse.Namespace, cfg: RagConfig) -> int:
     return serve_ui(cfg, host=args.host, port=args.port)
 
 
+def _cmd_distill(args: argparse.Namespace, cfg: RagConfig) -> int:
+    from conv_rag.local_offload import distill_files
+
+    res = distill_files(
+        cfg,
+        args.files,
+        args.question,
+        max_chars_per_file=args.max_chars,
+        start_line=args.start_line,
+        end_line=args.end_line,
+        full_file=args.full_file,
+        max_output_tokens=args.max_tokens,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(res["answer"])
+    return 0
+
+
+def _cmd_qa(args: argparse.Namespace, cfg: RagConfig) -> int:
+    from conv_rag.local_offload import codebase_qa
+
+    res = codebase_qa(
+        cfg,
+        args.directory,
+        args.question,
+        glob=args.glob,
+        max_files=args.max_files,
+        max_output_tokens=args.max_tokens,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(res["answer"])
+    return 0
+
+
+def _cmd_draft(args: argparse.Namespace, cfg: RagConfig) -> int:
+    from conv_rag.local_offload import draft_code
+
+    res = draft_code(
+        cfg,
+        args.instruction,
+        target_file=args.target,
+        context_files=args.context or (),
+        write_to_path=args.write,
+        overwrite=args.overwrite,
+        max_output_tokens=args.max_tokens,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif res.get("written_path"):
+        print(res["receipt_text"])
+    else:
+        print(res["code"])
+    return 0
+
+
+def _cmd_triage(args: argparse.Namespace, cfg: RagConfig) -> int:
+    from conv_rag.local_offload import triage_log
+
+    log_text = "" if args.file else sys.stdin.read()
+    res = triage_log(
+        cfg,
+        log_text=log_text,
+        log_path=args.file,
+        focus=args.focus,
+        max_output_tokens=args.max_tokens,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(res["summary"])
+    return 0
+
+
+def _cmd_research(args: argparse.Namespace, cfg: RagConfig) -> int:
+    from conv_rag.idle_researcher import (
+        load_state,
+        render_systemd_units,
+        run_research,
+        save_state,
+    )
+
+    workspace = Path(args.workspace).expanduser().resolve()
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    topics_file = Path(args.topics).expanduser().resolve() if args.topics else None
+
+    if args.print_systemd:
+        print(render_systemd_units(workspace, output_dir, topics_file=topics_file))
+        return 0
+
+    if args.pause:
+        st = load_state(output_dir)
+        st["paused"] = True
+        save_state(output_dir, st)
+        print(json.dumps({"paused": True, "output_dir": str(output_dir)}, indent=2))
+        return 0
+
+    if args.resume:
+        st = load_state(output_dir)
+        st["paused"] = False
+        save_state(output_dir, st)
+        print(json.dumps({"paused": False, "output_dir": str(output_dir)}, indent=2))
+        return 0
+
+    if args.status:
+        st = load_state(output_dir)
+        print(
+            json.dumps(
+                {
+                    "paused": bool(st.get("paused")),
+                    "total_ideas": len(st.get("ideas") or []),
+                    "runs_completed": int(st.get("runs_completed") or 0),
+                    "last_run_at": st.get("last_run_at"),
+                    "workspace": str(workspace),
+                    "output_dir": str(output_dir),
+                    "index_file": str(output_dir / "INDEX.md"),
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.list:
+        idx = output_dir / "INDEX.md"
+        if idx.is_file():
+            print(idx.read_text(encoding="utf-8"))
+        else:
+            print(f"No ideas dashboard yet at {idx}. Run `conv-rag research --now 2` to start.")
+        return 0
+
+    require_idle = not bool(args.now) and not bool(args.repo)
+    max_topics = int(args.now) if args.now else int(args.max_topics)
+    res = run_research(
+        cfg,
+        workspace_dir=workspace,
+        output_dir=output_dir,
+        topics_file=topics_file,
+        max_topics=max(1, max_topics),
+        require_idle=require_idle,
+        repo_filter=args.repo,
+        min_idle_sec=float(args.min_idle_sec),
+        vram_guard_mb=float(args.vram_guard_mb),
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res.get("ok") else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="conv-rag", description="Zero-VRAM SQLite Dual-Tier Agent Memory: gbrain + Hybrid RAG")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -467,6 +617,55 @@ def build_parser() -> argparse.ArgumentParser:
     sp_ui = sub.add_parser("ui", help="Start optional read-only localhost Graph & Memory Explorer (never auto-opens browser)")
     sp_ui.add_argument("--host", default="127.0.0.1")
     sp_ui.add_argument("--port", type=int, default=8321)
+
+    sp_distill = sub.add_parser("distill", help="Distill 1..N files locally via AST + smart-window slicing")
+    sp_distill.add_argument("files", nargs="+")
+    sp_distill.add_argument("-q", "--question", required=True)
+    sp_distill.add_argument("--max-chars", type=int, default=16500)
+    sp_distill.add_argument("--start-line", type=int, default=None)
+    sp_distill.add_argument("--end-line", type=int, default=None)
+    sp_distill.add_argument("--full-file", action="store_true")
+    sp_distill.add_argument("--max-tokens", type=int, default=1024)
+    sp_distill.add_argument("--json", action="store_true")
+
+    sp_qa = sub.add_parser("qa", help="Local codebase Q&A across a directory (skips vendor/node_modules/minified)")
+    sp_qa.add_argument("directory")
+    sp_qa.add_argument("-q", "--question", required=True)
+    sp_qa.add_argument("--glob", default="*")
+    sp_qa.add_argument("--max-files", type=int, default=16)
+    sp_qa.add_argument("--max-tokens", type=int, default=1024)
+    sp_qa.add_argument("--json", action="store_true")
+
+    sp_draft = sub.add_parser("draft", help="Draft code/tests locally with optional direct-to-disk write + secret/syntax checks")
+    sp_draft.add_argument("instruction")
+    sp_draft.add_argument("--target", default=None)
+    sp_draft.add_argument("--context", action="append", default=[])
+    sp_draft.add_argument("--write", default=None, help="Write directly to disk inside CONV_RAG_DRAFT_ROOTS (or cwd)")
+    sp_draft.add_argument("--overwrite", action="store_true")
+    sp_draft.add_argument("--max-tokens", type=int, default=3072)
+    sp_draft.add_argument("--json", action="store_true")
+
+    sp_tri = sub.add_parser("triage", help="Triage noisy build/test logs locally (from --file or stdin)")
+    sp_tri.add_argument("--file", default=None)
+    sp_tri.add_argument("--focus", default="")
+    sp_tri.add_argument("--max-tokens", type=int, default=768)
+    sp_tri.add_argument("--json", action="store_true")
+
+    sp_res = sub.add_parser("research", help="Idle-aware autonomous repo & ArXiv researcher (writes ideas/ + INDEX.md)")
+    sp_res.add_argument("--workspace", default=os.environ.get("CONV_RAG_RESEARCH_WORKSPACE", "."))
+    sp_res.add_argument("--output-dir", default=os.environ.get("CONV_RAG_RESEARCH_OUTPUT", "./research-ideas"))
+    sp_res.add_argument("--topics", default=os.environ.get("CONV_RAG_RESEARCH_TOPICS", None))
+    sp_res.add_argument("--idle-pass", action="store_true", help="Yield if local LLM or GPU is busy/recently active")
+    sp_res.add_argument("--now", type=int, default=0, help="Run N tracks immediately (bypass idle cooldown)")
+    sp_res.add_argument("--max-topics", type=int, default=1)
+    sp_res.add_argument("--repo", default=None, help="Filter to a matching repo or track ID")
+    sp_res.add_argument("--min-idle-sec", type=float, default=180.0)
+    sp_res.add_argument("--vram-guard-mb", type=float, default=4500.0)
+    sp_res.add_argument("--status", action="store_true")
+    sp_res.add_argument("--list", action="store_true")
+    sp_res.add_argument("--pause", action="store_true")
+    sp_res.add_argument("--resume", action="store_true")
+    sp_res.add_argument("--print-systemd", action="store_true", help="Print portable systemd --user service & timer units")
     return p
 
 
@@ -493,6 +692,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         "import": _cmd_import,
         "reembed": _cmd_reembed,
         "ui": _cmd_ui,
+        "distill": _cmd_distill,
+        "qa": _cmd_qa,
+        "draft": _cmd_draft,
+        "triage": _cmd_triage,
+        "research": _cmd_research,
     }
     return dispatch[args.cmd](args, cfg)
 

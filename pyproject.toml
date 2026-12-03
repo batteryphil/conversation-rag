@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "conversation-rag"
-version = "1.1.0"
-description = "Zero-VRAM, single-SQLite dual-tier memory engine for coding agents: Living Entity Graph (gbrain) + Hybrid BM25/ONNX RAG + stdio MCP + write-time secret guard + JSONL canon + optional local graph UI"
+version = "1.2.0"
+description = "Zero-VRAM, single-SQLite dual-tier memory engine & local-LLM offload/idle-researcher companion for coding agents (gbrain + Hybrid BM25/ONNX RAG + stdio MCP + AST code offload + ArXiv idle researcher)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 authors = [
     {name = "batteryphil"},
 ]
-keywords = ["mcp", "rag", "agent-memory", "sqlite", "onnx", "knowledge-graph", "bm25", "hybrid-search"]
+keywords = ["mcp", "rag", "agent-memory", "sqlite", "onnx", "knowledge-graph", "bm25", "hybrid-search", "local-llm", "code-offload"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

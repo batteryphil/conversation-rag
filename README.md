@@ -138,9 +138,23 @@ python scripts/install_plugin.py
 
 ---
 
-## Optional LLM Synthesis (`rag_ask`)
+## Optional Local LLM Offload & Idle Research (`v1.2.0`)
 
-`rag_ask` works with **any** OpenAI-compatible `/v1/chat/completions` server (local or remote) using stdlib `urllib` only. If unreachable, it gracefully falls back to returning structured cited excerpts.
+Beyond memory (`gbrain` + Hybrid RAG), `conversation-rag` includes two optional, pure-stdlib companion engines that work with **any** OpenAI-compatible `/v1/chat/completions` server (Ollama, llama.cpp, vLLM, LM Studio, PRIME-Quant, or remote APIs via `CONV_RAG_LLM_URL` + `CONV_RAG_LLM_MODEL`).
+
+### 1. Local Code Offload (`conv_rag/local_offload.py`)
+Protect cloud token budgets by preprocessing large files, logs, and boilerplate locally:
+- **AST + Smart-Window Hybrid Slicer:** Uses Python's `ast.parse()` (plus symbol outlines for JS/TS/C/C++/Rust/Go/HTML/Markdown) to emit exact `N|line` excerpts verbatim when files fit (`<= 16.5 KB`) or compact symbol outlines + query-scored windows when larger — automatically skipping `vendor/`, `third_party/`, `node_modules/`, `dist/`, `build/`, `.min.js`/`.bundle.js`, and oversized assets.
+- **Direct-to-Disk Drafting (`--write` / `write_to_path`):** Writes locally drafted tests or boilerplate directly to disk inside allowed workspace roots (`CONV_RAG_DRAFT_ROOTS` or cwd), runs **`conv_rag.security.assert_no_secrets`** before touching disk, performs zero-VRAM syntax checks (`ast.parse`, `json.loads`, `node --check`, `bash -n`), and returns only a compact symbol-outline receipt.
+- **Opt-in MCP Exposure:** By default, `conv-rag-mcp` exposes only the 12 memory tools. Set `CONV_RAG_ENABLE_LOCAL_OFFLOAD=1` (or pass `--with-local-offload`) to also expose `local_distill_files`, `local_codebase_qa`, `local_draft_code`, and `local_triage_log` over stdio MCP.
+
+### 2. Idle-Aware Autonomous Repo & ArXiv Researcher (`conv_rag/idle_researcher.py`)
+Put an idle local LLM to work researching your repositories alongside live ArXiv papers and open-source projects — saving concrete, code-anchored Markdown ideas into `ideas/` plus a newest-first `INDEX.md` dashboard:
+- **Strict Idle & GPU VRAM Yield Guard:** Probes `/health` (`busy`, `idle_sec >= 180s`) and GPU VRAM (Linux AMD sysfs or `nvidia-smi`, skipped gracefully on CPU-only/macOS) before running, yields immediately if you or another GPU job are active, and sends an optional courtesy `/gpu/unload` only if it woke an unloaded server and no interactive request arrived mid-run.
+- **Grounded & Anti-Hallucination Verified:** Pulls Above-the-Line `gbrain` entity cards directly from SQLite (`0 MB` VRAM), recent `git log`, AST-sliced repo code, and live `export.arxiv.org` Atom XML feeds. Filters out low-novelty (`< 7/10`) or duplicate titles, strips any ArXiv ID not actually returned in the live fetch, and scans generated notes with `conv_rag/security.py` before saving.
+- **Zero-Config or Curated Tracks:** Point `--topics` at a JSON file (see [`examples/demo_topics.json`](examples/demo_topics.json)) or let it auto-discover git repos inside `--workspace` (with configurable `exclude_repos`). Print ready-to-install headless `systemd --user` timer units with `conv-rag research --print-systemd`.
+
+### Supported OpenAI-Compatible Backends (`rag_ask`, offload, & idle research)
 
 | Backend | `CONV_RAG_LLM_URL` | `CONV_RAG_LLM_MODEL` |
 |---|---|---|
@@ -177,6 +191,20 @@ conv-rag list [-q "<filter>"]
 conv-rag show <conversation_id> [--section overview|steps|artifact|chunks]
 conv-rag stats
 
+# Local LLM Offload (AST Slicer, Direct-to-Disk Drafting, Log Triage)
+conv-rag distill src/app.py -q "Summarize error handling with line ranges"
+conv-rag qa ./src -q "Where are auth tokens validated?" --glob "*.py"
+conv-rag draft "Write pytest unit tests for parser.py" --target src/parser.py --write tests/test_parser.py
+pytest -v 2>&1 | conv-rag triage --focus "failing assertions"
+
+# Idle-Aware Autonomous Repo & ArXiv Researcher
+conv-rag research --now 2 --workspace ./projects --output-dir ./ideas-out --topics examples/demo_topics.json
+conv-rag research --idle-pass --workspace ./projects --output-dir ./ideas-out
+conv-rag research --status --output-dir ./ideas-out
+conv-rag research --list --output-dir ./ideas-out
+conv-rag research --pause --output-dir ./ideas-out
+conv-rag research --print-systemd --workspace ./projects --output-dir ./ideas-out
+
 # Optional Read-Only Local Graph Explorer (127.0.0.1 only, never auto-opens browser)
 conv-rag ui [--host 127.0.0.1] [--port 8321]
 ```
@@ -188,7 +216,10 @@ conv-rag ui [--host 127.0.0.1] [--port 8321]
 - `CONV_RAG_ONNX_THREADS` — CPU threads for ONNXRuntime (default: `8`)
 - `CONV_RAG_SECRET_GUARD` — set to `0` to disable write-time secret scanning (default: `1`)
 - `CONV_RAG_SECRET_DENY_FILE` — path to optional line-delimited literal secret deny-list (never commit!)
-- `CONV_RAG_LLM_URL` / `CONV_RAG_LLM_MODEL` / `CONV_RAG_LLM_API_KEY` — optional OpenAI-compatible synthesizer
+- `CONV_RAG_LLM_URL` / `CONV_RAG_LLM_MODEL` / `CONV_RAG_LLM_API_KEY` — optional OpenAI-compatible local/remote LLM
+- `CONV_RAG_ENABLE_LOCAL_OFFLOAD` — set to `1` to expose `local_distill_files`, `local_codebase_qa`, `local_draft_code`, `local_triage_log` on `conv-rag-mcp`
+- `CONV_RAG_DRAFT_ROOTS` — `os.pathsep`-delimited allowed directories for direct-to-disk `local_draft_code` writes (default: current working directory)
+- `CONV_RAG_RESEARCH_WORKSPACE` / `CONV_RAG_RESEARCH_OUTPUT` / `CONV_RAG_RESEARCH_TOPICS` — defaults for `conv-rag research`
 
 ---
 
@@ -198,7 +229,7 @@ conv-rag ui [--host 127.0.0.1] [--port 8321]
 HIP_VISIBLE_DEVICES="" CUDA_VISIBLE_DEVICES="" pytest -v
 ```
 
-All tests run 100% offline on CPU in ~1 second (no Docker, no GPU, no external databases).
+All tests run 100% offline on CPU in ~2 seconds (no Docker, no GPU, no network, no external databases).
 
 ---
 

@@ -1,0 +1,50 @@
+{
+  "exclude_repos": [
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv"
+  ],
+  "tracks": [
+    {
+      "id": "orbital-cache-kv-compression",
+      "repo": "orbital-cache",
+      "gbrain_entity": "orbital-cache",
+      "focus_files": [],
+      "arxiv_queries": [
+        "all:KV cache eviction associative recall long context",
+        "all:LSM tree SQLite WAL low latency persistence"
+      ],
+      "github_query": "sqlite WAL embedded cache rust",
+      "angle": "Lower tail latency, crash-safe WAL compaction, and stronger cache eviction policies for Orbital Cache."
+    },
+    {
+      "id": "edge-gateway-http3-routing",
+      "repo": "edge-gateway",
+      "gbrain_entity": "edge-gateway",
+      "focus_files": [],
+      "arxiv_queries": [
+        "all:HTTP/3 QUIC congestion control edge proxy tail latency",
+        "all:zero-copy reverse proxy load balancing"
+      ],
+      "github_query": "http3 quic reverse proxy",
+      "angle": "Reduce p99 ingress latency and improve backpressure handling in Edge Gateway."
+    },
+    {
+      "id": "agent-memory-consolidation",
+      "repo": "conversation-rag",
+      "gbrain_entity": "sqlite-wal",
+      "focus_files": [
+        "conv_rag/gbrain.py",
+        "conv_rag/store.py",
+        "conv_rag/local_offload.py"
+      ],
+      "arxiv_queries": [
+        "all:episodic semantic memory consolidation LLM agent graph",
+        "all:hybrid retrieval BM25 dense reciprocal rank fusion"
+      ],
+      "github_query": "agent memory knowledge graph sqlite",
+      "angle": "Sharper zero-VRAM memory consolidation, entity resolution, and hybrid retrieval quality in SQLite."
+    }
+  ]
+}
