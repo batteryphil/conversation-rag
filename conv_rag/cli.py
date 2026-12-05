@@ -343,6 +343,36 @@ def _cmd_ui(args: argparse.Namespace, cfg: RagConfig) -> int:
     return serve_ui(cfg, host=args.host, port=args.port)
 
 
+def _cmd_consolidate(args: argparse.Namespace, cfg: RagConfig) -> int:
+    from conv_rag.consolidate import consolidate_gbrain
+    from conv_rag.gbrain import GBrainStore
+
+    gb = GBrainStore(cfg)
+    rep = consolidate_gbrain(gb, entity=args.entity, sim_threshold=float(args.threshold))
+    if args.json:
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+    else:
+        print(
+            f"gbrain consolidate: scanned {rep['active_facts_scanned']} active facts across "
+            f"{rep['entities_scanned']} entities (threshold={rep['sim_threshold']:.2f})"
+        )
+        print(
+            f"  Potential contradictions: {rep['contradictions_count']} | "
+            f"Near duplicates: {rep['near_duplicates_count']}"
+        )
+        for item in rep["contradictions"][:8]:
+            print(
+                f"  [CONFLICT {item['similarity']:.3f}] {item['entity']}: "
+                f"{item['fact_a']['key']} vs {item['fact_b']['key']} ({item['reason']})"
+            )
+        for item in rep["near_duplicates"][:8]:
+            print(
+                f"  [DUP {item['similarity']:.3f}] {item['entity']}: "
+                f"{item['fact_a']['key']} ~ {item['fact_b']['key']}"
+            )
+    return 0
+
+
 def _cmd_distill(args: argparse.Namespace, cfg: RagConfig) -> int:
     from conv_rag.local_offload import distill_files
 
@@ -666,6 +696,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp_res.add_argument("--pause", action="store_true")
     sp_res.add_argument("--resume", action="store_true")
     sp_res.add_argument("--print-systemd", action="store_true", help="Print portable systemd --user service & timer units")
+
+    sp_con = sub.add_parser("consolidate", help="Audit gbrain facts for near-duplicates and potential contradictions (0 MB VRAM)")
+    sp_con.add_argument("--entity", default=None)
+    sp_con.add_argument("--threshold", type=float, default=0.80)
+    sp_con.add_argument("--json", action="store_true")
     return p
 
 
@@ -692,6 +727,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "import": _cmd_import,
         "reembed": _cmd_reembed,
         "ui": _cmd_ui,
+        "consolidate": _cmd_consolidate,
         "distill": _cmd_distill,
         "qa": _cmd_qa,
         "draft": _cmd_draft,
